@@ -5,7 +5,11 @@
 #include "eer_interfaces/srv/list_config.hpp"
 #include "eer_interfaces/msg/save_config.hpp"
 #include "eer_interfaces/msg/pilot_input.hpp"
+#include "eer_interfaces/msg/vehicle_telemetry.hpp"
+#include "eer_interfaces/srv/vehicle_command.hpp"
 #include <cstdint>
+#include <mutex>
+#include <string>
 #include "Power.hpp"
 
 class SaveConfigPublisher : public rclcpp::Node {
@@ -115,5 +119,79 @@ std::array<std::vector<std::string>, 2> getConfigs() {
 
     return output;
 }
+
+struct ArduSubTelemetryData {
+    bool has_data = false;
+    bool connected = false;
+    bool armed = false;
+    std::string flight_mode = "DISCONNECTED";
+    uint32_t custom_mode = 0;
+    float depth_m = 0.0f;
+    float heading_deg = 0.0f;
+    float pitch_deg = 0.0f;
+    float roll_deg = 0.0f;
+    float battery_voltage_v = 0.0f;
+    float battery_current_a = 0.0f;
+    int battery_remaining_pct = -1;
+    float water_temp_c = 0.0f;
+    std::string last_status_text;
+    std::string last_command_feedback;
+};
+
+class ArduSubClientNode : public rclcpp::Node {
+    public:
+        ArduSubClientNode() : Node("ardusub_frontend_client") {
+            telemetry_sub_ = this->create_subscription<eer_interfaces::msg::VehicleTelemetry>(
+                "/ardusub/telemetry",
+                10,
+                [this](const eer_interfaces::msg::VehicleTelemetry::SharedPtr msg) {
+                    std::lock_guard<std::mutex> lock(mutex_);
+                    telemetry_.has_data = true;
+                    telemetry_.connected = msg->connected;
+                    telemetry_.armed = msg->armed;
+                    telemetry_.flight_mode = msg->flight_mode;
+                    telemetry_.custom_mode = msg->custom_mode;
+                    telemetry_.depth_m = msg->depth_m;
+                    telemetry_.heading_deg = msg->heading_deg;
+                    telemetry_.pitch_deg = msg->pitch_deg;
+                    telemetry_.roll_deg = msg->roll_deg;
+                    telemetry_.battery_voltage_v = msg->battery_voltage_v;
+                    telemetry_.battery_current_a = msg->battery_current_a;
+                    telemetry_.battery_remaining_pct = static_cast<int>(msg->battery_remaining_pct);
+                    telemetry_.water_temp_c = msg->water_temp_c;
+                    telemetry_.last_status_text = msg->last_status_text;
+                });
+            command_client_ = this->create_client<eer_interfaces::srv::VehicleCommand>("/ardusub/command");
+        }
+
+        void sendCommand(const std::string& command, const std::string& arg = "") {
+            if (!command_client_->service_is_ready()) {
+                std::lock_guard<std::mutex> lock(mutex_);
+                telemetry_.last_command_feedback = "ArduSub bridge not connected";
+                return;
+            }
+            auto request = std::make_shared<eer_interfaces::srv::VehicleCommand::Request>();
+            request->command = command;
+            request->arg = arg;
+            command_client_->async_send_request(
+                request,
+                [this](rclcpp::Client<eer_interfaces::srv::VehicleCommand>::SharedFuture future) {
+                    const auto response = future.get();
+                    std::lock_guard<std::mutex> lock(mutex_);
+                    telemetry_.last_command_feedback = response->message;
+                });
+        }
+
+        ArduSubTelemetryData getTelemetry() const {
+            std::lock_guard<std::mutex> lock(mutex_);
+            return telemetry_;
+        }
+
+    private:
+        mutable std::mutex mutex_;
+        ArduSubTelemetryData telemetry_;
+        rclcpp::Subscription<eer_interfaces::msg::VehicleTelemetry>::SharedPtr telemetry_sub_;
+        rclcpp::Client<eer_interfaces::srv::VehicleCommand>::SharedPtr command_client_;
+};
 
 #endif

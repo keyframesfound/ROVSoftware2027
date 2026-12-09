@@ -13,9 +13,11 @@ rosidl_generate_interfaces(${PROJECT_NAME}
 	"srv/ListConfig.srv" 
 	"srv/GetConfig.srv" 
 	"srv/DeleteConfig.srv" 
+	"srv/VehicleCommand.srv"
 	"msg/PilotInput.msg" 
 	"msg/SaveConfig.msg" 
 	"msg/BlueStarControl.msg" 
+	"msg/VehicleTelemetry.msg"
 )
 ament_export_dependencies(rosidl_default_runtime)
 

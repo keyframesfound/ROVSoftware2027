@@ -15,10 +15,14 @@ fi
 
 source /app/install/setup.sh
 
-if [ $ROV_NAME == "bluestar" ]; then # Mostly keeping this if statement so we have to change less stuff in 27 -PC
-  if [ $DEV_MODE == "true" ]; then
+if [ "$ROV_NAME" == "bluestar" ]; then # Mostly keeping this if statement so we have to change less stuff in 27 -PC
+  if [ "$DEV_MODE" == "true" ]; then
     ros2 launch bluestar_backend simulation_bluestar_startup.xml
   else
     ros2 launch bluestar_backend bluestar_startup.xml
   fi
+elif [ "$ROV_NAME" == "ardusub" ]; then
+  ros2 launch ardusub_bridge ardusub_startup.xml \
+    connection_url:="${MAVLINK_URL:-udpin:0.0.0.0:14550}" \
+    baudrate:="${MAVLINK_BAUD:-115200}"
 fi

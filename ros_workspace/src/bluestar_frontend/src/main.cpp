@@ -14,6 +14,8 @@
 
 #include <iostream>
 #include <cstdint>
+#include <cstdarg>
+#include <cstdio>
 #include <memory>
 
 #include "images/logo.h"
@@ -44,6 +46,7 @@ Power fast_mode_settings;
 bool showConfigWindow = false;
 bool showCameraWindow = false;
 bool showPilotWindow = false;
+bool showArduSubWindow = true;
 
 vector<string> names;
 vector<string> configs;
@@ -115,6 +118,11 @@ bool thruster_macro_latch_1 = false;
 bool thruster_macro_latch_2 = false;
 bool thruster_macro_latch_3 = false;
 bool thruster_macro_latch_4 = false;
+
+bool arm_toggle_latch = false;
+bool mode_manual_latch = false;
+bool mode_stabilize_latch = false;
+bool mode_depth_hold_latch = false;
 
 int LED_BRIGHTNESS_INCREMENT = 51; // 5 levels
 int SERVO_FREQ_INCREMENT = 17; // 15 levels
@@ -434,6 +442,7 @@ int main(int argc, char **argv) {
     //create ros nodes
     auto saveConfigNode = std::make_shared<SaveConfigPublisher>();
     auto pilotInputNode = std::make_shared<PilotInputPublisher>();
+    auto ardusubNode = std::make_shared<ArduSubClientNode>();
 
     //get configs from ros, then set the names and configs
     std::array<std::vector<std::string>, 2> configRes = getConfigs();
@@ -620,6 +629,8 @@ int main(int argc, char **argv) {
     //render loop
     while (!glfwWindowShouldClose(window)) {
         glfwPollEvents();
+        rclcpp::spin_some(ardusubNode);
+        const ArduSubTelemetryData telemetry = ardusubNode->getTelemetry();
 
         ImGui_ImplOpenGL3_NewFrame();
         ImGui_ImplGlfw_NewFrame();
@@ -662,6 +673,10 @@ int main(int argc, char **argv) {
         bool thrusterMacro2_Pressed = false;
         bool thrusterMacro3_Pressed = false;
         bool thrusterMacro4_Pressed = false;
+        bool arm_toggle_pressed = false;
+        bool mode_manual_pressed = false;
+        bool mode_stabilize_pressed = false;
+        bool mode_depth_hold_pressed = false;
 
         //top menu bar
         if (ImGui::BeginMainMenuBar()) {
@@ -693,6 +708,9 @@ int main(int argc, char **argv) {
             if (ImGui::BeginMenu("Pilot")) {
                 if (ImGui::MenuItem("Open Piloting Menu")) {
                     showPilotWindow = true;
+                }
+                if (ImGui::MenuItem("Open ArduSub / Telemetry Window")) {
+                    showArduSubWindow = true;
                 }
                 ImGui::EndMenu();
             }
@@ -726,6 +744,31 @@ int main(int argc, char **argv) {
             if (ImGui::Button("Cam4 Screenshot")) {                
                 cam4ScreenshotButtonPressed = true;
             }
+
+            ImGui::SameLine();
+            ImGui::PushStyleColor(
+                ImGuiCol_Text,
+                telemetry.connected ? ImVec4(0.2f, 0.9f, 0.3f, 1.0f) : ImVec4(0.95f, 0.3f, 0.3f, 1.0f)
+            );
+            ImGui::TextUnformatted(telemetry.connected ? "LINK" : "NO LINK");
+            ImGui::PopStyleColor();
+
+            ImGui::SameLine();
+            ImGui::PushStyleColor(
+                ImGuiCol_Text,
+                telemetry.armed ? ImVec4(1.0f, 0.25f, 0.25f, 1.0f) : ImVec4(0.85f, 0.75f, 0.3f, 1.0f)
+            );
+            ImGui::TextUnformatted(telemetry.armed ? "ARMED" : "DISARMED");
+            ImGui::PopStyleColor();
+
+            ImGui::SameLine();
+            ImGui::Text(
+                "%s | Depth: %.2fm | Hdg: %.0f deg | Batt: %.1fV",
+                telemetry.flight_mode.c_str(),
+                telemetry.depth_m,
+                telemetry.heading_deg,
+                telemetry.battery_voltage_v
+            );
             
             // Servo debug
             // ImGui::SameLine();
@@ -950,6 +993,18 @@ int main(int argc, char **argv) {
                             break;
                         case ButtonAction::INVERT_CONTROLS:
                             invert_controls_toggle = true;
+                            break;
+                        case ButtonAction::ARM_TOGGLE:
+                            arm_toggle_pressed = true;
+                            break;
+                        case ButtonAction::MODE_MANUAL:
+                            mode_manual_pressed = true;
+                            break;
+                        case ButtonAction::MODE_STABILIZE:
+                            mode_stabilize_pressed = true;
+                            break;
+                        case ButtonAction::MODE_DEPTH_HOLD:
+                            mode_depth_hold_pressed = true;
                             break;
                         default:
                             break;
@@ -1240,6 +1295,123 @@ int main(int argc, char **argv) {
         {
             surge = -surge;
             yaw = -yaw;
+        }
+
+        if (arm_toggle_pressed) {
+            if (!arm_toggle_latch) {
+                ardusubNode->sendCommand(telemetry.armed ? "disarm" : "arm");
+            }
+            arm_toggle_latch = true;
+        } else {
+            arm_toggle_latch = false;
+        }
+
+        if (mode_manual_pressed) {
+            if (!mode_manual_latch) ardusubNode->sendCommand("set_mode", "MANUAL");
+            mode_manual_latch = true;
+        } else {
+            mode_manual_latch = false;
+        }
+
+        if (mode_stabilize_pressed) {
+            if (!mode_stabilize_latch) ardusubNode->sendCommand("set_mode", "STABILIZE");
+            mode_stabilize_latch = true;
+        } else {
+            mode_stabilize_latch = false;
+        }
+
+        if (mode_depth_hold_pressed) {
+            if (!mode_depth_hold_latch) ardusubNode->sendCommand("set_mode", "ALT_HOLD");
+            mode_depth_hold_latch = true;
+        } else {
+            mode_depth_hold_latch = false;
+        }
+
+        if (showArduSubWindow) {
+            ImGui::SetNextWindowSize(ImVec2(400, 360), ImGuiCond_FirstUseEver);
+            ImGui::Begin("ArduSub Control & Telemetry", &showArduSubWindow);
+
+            ImGui::PushStyleColor(
+                ImGuiCol_Text,
+                telemetry.connected ? ImVec4(0.2f, 0.9f, 0.3f, 1.0f) : ImVec4(0.95f, 0.3f, 0.3f, 1.0f)
+            );
+            ImGui::Text("Link: %s", telemetry.connected ? "CONNECTED" : "DISCONNECTED");
+            ImGui::PopStyleColor();
+
+            ImGui::SameLine();
+            ImGui::PushStyleColor(
+                ImGuiCol_Text,
+                telemetry.armed ? ImVec4(1.0f, 0.25f, 0.25f, 1.0f) : ImVec4(0.85f, 0.75f, 0.3f, 1.0f)
+            );
+            ImGui::Text("| State: %s", telemetry.armed ? "ARMED" : "DISARMED");
+            ImGui::PopStyleColor();
+
+            ImGui::Text("Flight Mode: %s", telemetry.flight_mode.c_str());
+
+            if (ImGui::Button(telemetry.armed ? "DISARM" : "ARM", ImVec2(140, 0))) {
+                ardusubNode->sendCommand(telemetry.armed ? "disarm" : "arm");
+            }
+            ImGui::SameLine();
+            if (ImGui::Button("Force Disarm", ImVec2(120, 0))) {
+                ardusubNode->sendCommand("force_disarm");
+            }
+
+            ImGui::SeparatorText("Flight Modes");
+            if (ImGui::Button("MANUAL")) ardusubNode->sendCommand("set_mode", "MANUAL");
+            ImGui::SameLine();
+            if (ImGui::Button("STABILIZE")) ardusubNode->sendCommand("set_mode", "STABILIZE");
+            ImGui::SameLine();
+            if (ImGui::Button("DEPTH HOLD")) ardusubNode->sendCommand("set_mode", "ALT_HOLD");
+            if (ImGui::Button("POSHOLD")) ardusubNode->sendCommand("set_mode", "POSHOLD");
+            ImGui::SameLine();
+            if (ImGui::Button("SURFACE")) ardusubNode->sendCommand("set_mode", "SURFACE");
+
+            ImGui::SeparatorText("Telemetry");
+            if (ImGui::BeginTable("ArduSubTelemetryTable", 2, ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg)) {
+                ImGui::TableSetupColumn("Metric");
+                ImGui::TableSetupColumn("Value");
+                ImGui::TableHeadersRow();
+
+                auto addRow = [](const char* label, const char* fmt, ...) {
+                    char buf[64];
+                    va_list args;
+                    va_start(args, fmt);
+                    vsnprintf(buf, sizeof(buf), fmt, args);
+                    va_end(args);
+                    ImGui::TableNextRow();
+                    ImGui::TableSetColumnIndex(0);
+                    ImGui::TextUnformatted(label);
+                    ImGui::TableSetColumnIndex(1);
+                    ImGui::TextUnformatted(buf);
+                };
+
+                addRow("Depth", "%.2f m", telemetry.depth_m);
+                addRow("Heading", "%.1f deg", telemetry.heading_deg);
+                addRow("Pitch / Roll", "%.1f / %.1f deg", telemetry.pitch_deg, telemetry.roll_deg);
+                if (telemetry.battery_remaining_pct >= 0) {
+                    addRow(
+                        "Battery",
+                        "%.2f V  %.1f A  (%d%%)",
+                        telemetry.battery_voltage_v,
+                        telemetry.battery_current_a,
+                        telemetry.battery_remaining_pct
+                    );
+                } else {
+                    addRow("Battery", "%.2f V  %.1f A", telemetry.battery_voltage_v, telemetry.battery_current_a);
+                }
+                addRow("Water Temp", "%.1f C", telemetry.water_temp_c);
+
+                ImGui::EndTable();
+            }
+
+            if (!telemetry.last_status_text.empty()) {
+                ImGui::TextWrapped("Pixhawk: %s", telemetry.last_status_text.c_str());
+            }
+            if (!telemetry.last_command_feedback.empty()) {
+                ImGui::TextWrapped("Command: %s", telemetry.last_command_feedback.c_str());
+            }
+
+            ImGui::End();
         }
 
         //user_config window

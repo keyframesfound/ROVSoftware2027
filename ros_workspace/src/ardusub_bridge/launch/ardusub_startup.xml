@@ -1,0 +1,18 @@
+<launch>
+  <arg name="connection_url" default="udpin:0.0.0.0:14550"/>
+  <arg name="baudrate" default="115200"/>
+  <arg name="lights1_servo_channel" default="9"/>
+  <arg name="servo1_channel" default="10"/>
+  <arg name="servo2_channel" default="11"/>
+
+  <node pkg="ardusub_bridge" exec="mavlink_bridge_node" name="ardusub_bridge" output="screen">
+    <param name="connection_url" value="$(var connection_url)"/>
+    <param name="baudrate" value="$(var baudrate)"/>
+    <param name="lights1_servo_channel" value="$(var lights1_servo_channel)"/>
+    <param name="servo1_channel" value="$(var servo1_channel)"/>
+    <param name="servo2_channel" value="$(var servo2_channel)"/>
+  </node>
+
+  <node pkg="common_backend" exec="config_manager" name="config_manager" output="screen"/>
+  <include file="$(find-pkg-share rosbridge_server)/launch/rosbridge_websocket_launch.xml"/>
+</launch>

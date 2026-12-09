@@ -6,8 +6,13 @@ ARG ROV_NAME=bluestar
 # Specify whether this is being built for sim (1) or real ROV (0)
 ARG DEV_MODE=false
 
+ARG MAVLINK_URL=udpin:0.0.0.0:14550
+ARG MAVLINK_BAUD=115200
+
 ENV ROV_NAME=${ROV_NAME}
 ENV DEV_MODE=${DEV_MODE}
+ENV MAVLINK_URL=${MAVLINK_URL}
+ENV MAVLINK_BAUD=${MAVLINK_BAUD}
 
 RUN if [ "$DEV_MODE" = "false" ]; then \
     # For real ROV (compiles on Raspberry Pi)
@@ -15,7 +20,8 @@ RUN if [ "$DEV_MODE" = "false" ]; then \
 else \
     # For development (to interface with Simulator)
     apt-get update && apt-get install -y python3 python3-pip ros-jazzy-rosbridge-server ros-jazzy-web-video-server ffmpeg libsm6 libxext6 dos2unix libglfw3 libglfw3-dev python3-sqlalchemy python3-opencv gstreamer1.0-plugins-bad gstreamer1.0-nice libtiff-dev libexiv2-dev; \
-fi
+fi && \
+    pip3 install --no-cache-dir --break-system-packages pymavlink
 
 WORKDIR /app
 COPY src /app/src

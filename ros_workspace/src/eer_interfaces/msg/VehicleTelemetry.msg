@@ -1,0 +1,13 @@
+bool connected
+bool armed
+string flight_mode
+uint32 custom_mode
+float32 depth_m
+float32 heading_deg
+float32 pitch_deg
+float32 roll_deg
+float32 battery_voltage_v
+float32 battery_current_a
+int8 battery_remaining_pct
+float32 water_temp_c
+string last_status_text

@@ -1,44 +1,75 @@
-# Software_2026
+# ROVControl
 
-[Eastern Edge Robotics](https://www.easternedgerobotics.com/) (EER) is a student-led engineering design team based at the Memorial University of Newfoundland and the Fisheries and Marine Institute. The team competes in the annual MATE ROV Competition. Every year at EER, we build a small remotely-operated vehicle (ROV). This repository is EER's 2026 software package.
+MATE ROV control system built on [EasternEdgeRobotics/Software_2026](https://github.com/EasternEdgeRobotics/Software_2026) (MIT License), extended with **Option B: Raspberry Pi + Pixhawk (ArduSub / MAVLink)** support so `bluestar_frontend` can be used in place of QGroundControl.
 
-This code repository contains code for maintaining EER's current ROV, BlueStar.
+## Documentation
 
-## Table of Contents
+- [**Option B Setup Guide (Raspberry Pi + Pixhawk / ArduSub)**](./docs/ARDUSUB_OPTION_B.md) — Hardware wiring checklist, BlueOS/USB MAVLink setup, topside GUI launch, and SITL testing.
+- [**Development & Engineering Process**](./docs/DEVELOPMENT_PROCESS.md) — Upstream import & submodules, Option A vs. Option B decision, system architecture, safety invariants, and verification workflow.
+- [**ROS Workspace Setup**](./ros_workspace/README.md) — Native Ubuntu 24.04 + ROS 2 Jazzy build instructions.
 
-- [Repository Structure](#repository-structure) 
-    - [ros_workspace](#ros_workspace) 
-    - [Tools](#Tools) 
-    - [Assets](#Assets) 
-    - [science_officer](#science_officer)
+---
+
+## Quick Start
+
+### Clone with Submodules
+```bash
+git clone --recurse-submodules https://github.com/keyframesfound/ROVControl.git
+cd ROVControl
+```
+
+### Option B: Raspberry Pi + Pixhawk (ArduSub)
+1. **Onboard Raspberry Pi** (BlueOS forwarding MAVLink UDP to port `14550`):
+   ```bash
+   docker compose -f compose.ardusub.yaml up --build -d
+   ```
+   Or using direct Pixhawk USB serial without BlueOS:
+   ```bash
+   MAVLINK_URL=/dev/ttyACM0 MAVLINK_BAUD=115200 docker compose -f compose.ardusub.yaml up --build -d
+   ```
+2. **Topside Pilot GUI** (Ubuntu 24.04 + ROS 2 Jazzy):
+   ```bash
+   cd ros_workspace
+   source /opt/ros/jazzy/setup.bash
+   colcon build
+   source install/setup.bash
+   ros2 run bluestar_frontend bluestar_frontend
+   ```
+3. **Run `ardusub_bridge` Tests**:
+   ```bash
+   cd ros_workspace/src/ardusub_bridge
+   PYTHONPATH=. uv run --with pytest --with pymavlink pytest -v test/
+   ```
+
+---
 
 ## Repository Structure
 
-### ros_workspace
-This project uses ROS2 Jazzy.
+### `ros_workspace`
+This project uses ROS 2 Jazzy.
 
-#### ROS2 Packages
-| Package Name                                                            | Description                                                                                |
-|-------------------------------------------------------------------------|--------------------------------------------------------------------------------------------|
-| [**bluestar_backend**](./ros_workspace/src/bluestar_backend/)           | Backend code for interfacing with the ROV named BlueStar.                                  |
-| [**bluestar_frotnend**](./ros_workspace/src/bluestar_frontend/)         | A C++ GUI for BlueStar made with ImGui, meant for driving the ROV named BlueStar.          |
-| [**common_backend**](./ros_workspace/src/common_backend/)               | Common backend ROS nodes for all ROVs.                                                     |
-| [**eer_interfaces**](./ros_workspace/src/eer_interfaces/)               | Custom ROS2 interfaces used by all packages.                                               |
+#### ROS 2 Packages
+| Package Name | Description |
+| :--- | :--- |
+| [**ardusub_bridge**](./ros_workspace/src/ardusub_bridge/) | ROS 2 MAVLink bridge (`pymavlink`) for Raspberry Pi + Pixhawk (ArduSub) control, telemetry, and arm/mode commands. |
+| [**bluestar_backend**](./ros_workspace/src/bluestar_backend/) | Original I2C/simulation backend for Eastern Edge Robotics' BlueStar ROV. |
+| [**bluestar_frontend**](./ros_workspace/src/bluestar_frontend/) | C++20 ImGui/GLFW/GStreamer pilot GUI with WebRTC camera feeds and ArduSub telemetry & flight-mode HUD. |
+| [**common_backend**](./ros_workspace/src/common_backend/) | Common backend ROS 2 nodes (`config_manager`) for storing/loading JSON configs. |
+| [**eer_interfaces**](./ros_workspace/src/eer_interfaces/) | Custom ROS 2 `.msg` and `.srv` definitions shared across packages. |
 
-More details [here](./ros_workspace/)
+More details [here](./ros_workspace/).
 
-### Tools
-Assorted tools useful for BlueStar, or developing for BlueStar.
+### `Tools`
+Assorted tools useful for calibration, WebRTC plugin installation, and image processing.
 
-### Assets
-Assets used in BlueStar.
+### `Assets`
+Image assets used by the frontends.
 
-### science_officer
-Tools related to the science officer tasks in the MATE 2026 mission.
+### `science_officer`
+Python computer vision, photogrammetry, and non-ROS officer GUI tools (`bluestar_officer_frontend`, `coral_garden`, `Iceberg`, `invasive_craba`) that run natively on macOS or Linux.
 
-### Firmware
-The firmware running on BlueStar's onboard RP2040 microcontroller, which communicates with the onboard Raspberry Pi 4B via I2c, along with the PCB schematics can be found in the [Electrical_2026 Repository](https://github.com/EasternEdgeRobotics/Electrical_2026).
+### Upstream Firmware Reference
+The original BlueStar RP2040 microcontroller firmware and PCB schematics live in [EasternEdgeRobotics/Electrical_2026](https://github.com/EasternEdgeRobotics/Electrical_2026).
 
 ### Agentic AI Tools
-Agentic AI tools, such as the Github Copilot Extension, should automatically use the [copilot-instructions.md](./.github/copilot-instructions.md) file for context. This file contains useful technical information for onboarding in natural language.
-
+Agentic AI tools can read [.github/copilot-instructions.md](./.github/copilot-instructions.md) and [docs/DEVELOPMENT_PROCESS.md](./docs/DEVELOPMENT_PROCESS.md) for codebase context.
