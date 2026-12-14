@@ -4,14 +4,13 @@
   <name>ardusub_bridge</name>
   <version>0.1.0</version>
   <description>ROS 2 Jazzy MAVLink bridge for controlling ArduSub (Pixhawk / BlueOS) vehicles.</description>
-  <maintainer email="easternedgerobotics@gmail.com">Eastern Edge Robotics</maintainer>
+  <maintainer>keyframesfound</maintainer>
   <license>MIT</license>
 
   <buildtool_depend>ament_python</buildtool_depend>
 
   <exec_depend>rclpy</exec_depend>
-  <exec_depend>eer_interfaces</exec_depend>
-  <exec_depend>common_backend</exec_depend>
+  <exec_depend>rov_interfaces</exec_depend>
   <exec_depend>rosbridge_server</exec_depend>
 
   <test_depend>python3-pytest</test_depend>

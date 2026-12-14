@@ -5,7 +5,7 @@ def get_correction(source, width, height):
     D_PINHOLE = None
     D_FISHEYE = None
     K_FISHEYE = None
-    if source == "rtsp://192.168.137.200:8554/cam" and width == 1280 and height == 720: # BlueStar USB Cam 1 720p  
+    if source == "rtsp://192.168.137.200:8554/cam" and width == 1280 and height == 720: # Cam 1 720p  
         K_PINHOLE = np.array(
             [[699.109225014212,   0.            , 622.213045643403],
             [  0.            , 697.848580237548, 361.076159115635],
@@ -27,7 +27,7 @@ def get_correction(source, width, height):
             [0.60572293225 , 0.406824578527, 4.248976304665, 0.075641646229]
             , dtype=np.float64)
 
-    elif source == "rtsp://192.168.137.200:8554/cam2" and width == 1280 and height == 720: # BlueStar USB Cam 1 @ 720p
+    elif source == "rtsp://192.168.137.200:8554/cam2" and width == 1280 and height == 720: # Cam 2 720p
         K_PINHOLE = np.array(
             [
                 [717.455974216264, 0.0, 619.957448045625],

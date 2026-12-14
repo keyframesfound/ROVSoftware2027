@@ -13,8 +13,8 @@ from pymavlink import mavutil  # noqa: E402
 import rclpy  # noqa: E402
 from rclpy.node import Node  # noqa: E402
 
-from eer_interfaces.msg import PilotInput, VehicleTelemetry  # noqa: E402
-from eer_interfaces.srv import VehicleCommand  # noqa: E402
+from rov_interfaces.msg import PilotInput, VehicleTelemetry  # noqa: E402
+from rov_interfaces.srv import VehicleCommand  # noqa: E402
 
 from ardusub_bridge.ardusub_protocol import (  # noqa: E402
     MAV_TYPE_GCS,

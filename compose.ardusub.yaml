@@ -6,7 +6,7 @@
 # Usage (Direct Pixhawk USB serial, without BlueOS):
 #   MAVLINK_URL=/dev/ttyACM0 MAVLINK_BAUD=115200 docker compose -f compose.ardusub.yaml up --build
 services:
-  eer_ardusub_bridge:
+  ardusub_bridge:
     build:
       context: ./ros_workspace
       dockerfile: Dockerfile
@@ -14,7 +14,7 @@ services:
         - ROV_NAME=ardusub
         - DEV_MODE=false
     tty: true
-    container_name: eer_ardusub_bridge
+    container_name: ardusub_bridge
     restart: unless-stopped
     network_mode: host
     ipc: host

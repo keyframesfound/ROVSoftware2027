@@ -13,6 +13,5 @@
     <param name="servo2_channel" value="$(var servo2_channel)"/>
   </node>
 
-  <node pkg="common_backend" exec="config_manager" name="config_manager" output="screen"/>
   <include file="$(find-pkg-share rosbridge_server)/launch/rosbridge_websocket_launch.xml"/>
 </launch>

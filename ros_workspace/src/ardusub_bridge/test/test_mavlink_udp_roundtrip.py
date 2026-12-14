@@ -15,7 +15,7 @@ mavutil = pytest.importorskip("pymavlink.mavutil")
 
 
 def _install_ros_stubs(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Install minimal rclpy and eer_interfaces stubs when ROS 2 is not installed."""
+    """Install minimal rclpy and rov_interfaces stubs when ROS 2 is not installed."""
     if "rclpy" in sys.modules:
         return
 
@@ -132,20 +132,20 @@ def _install_ros_stubs(monkeypatch: pytest.MonkeyPatch) -> None:
                 self.success = False
                 self.message = ""
 
-    eer_mod = ModuleType("eer_interfaces")
-    eer_msg_mod = ModuleType("eer_interfaces.msg")
-    eer_msg_mod.PilotInput = _PilotInput
-    eer_msg_mod.VehicleTelemetry = _VehicleTelemetry
-    eer_srv_mod = ModuleType("eer_interfaces.srv")
-    eer_srv_mod.VehicleCommand = _VehicleCommand
-    eer_mod.msg = eer_msg_mod
-    eer_mod.srv = eer_srv_mod
+    rov_mod = ModuleType("rov_interfaces")
+    rov_msg_mod = ModuleType("rov_interfaces.msg")
+    rov_msg_mod.PilotInput = _PilotInput
+    rov_msg_mod.VehicleTelemetry = _VehicleTelemetry
+    rov_srv_mod = ModuleType("rov_interfaces.srv")
+    rov_srv_mod.VehicleCommand = _VehicleCommand
+    rov_mod.msg = rov_msg_mod
+    rov_mod.srv = rov_srv_mod
 
     monkeypatch.setitem(sys.modules, "rclpy", rclpy_mod)
     monkeypatch.setitem(sys.modules, "rclpy.node", rclpy_node_mod)
-    monkeypatch.setitem(sys.modules, "eer_interfaces", eer_mod)
-    monkeypatch.setitem(sys.modules, "eer_interfaces.msg", eer_msg_mod)
-    monkeypatch.setitem(sys.modules, "eer_interfaces.srv", eer_srv_mod)
+    monkeypatch.setitem(sys.modules, "rov_interfaces", rov_mod)
+    monkeypatch.setitem(sys.modules, "rov_interfaces.msg", rov_msg_mod)
+    monkeypatch.setitem(sys.modules, "rov_interfaces.srv", rov_srv_mod)
 
 
 def _free_udp_port() -> int:
@@ -176,8 +176,8 @@ def test_mavlink_udp_roundtrip(monkeypatch: pytest.MonkeyPatch) -> None:
     _install_ros_stubs(monkeypatch)
 
     mod = importlib.import_module("ardusub_bridge.mavlink_bridge_node")
-    eer_msg = importlib.import_module("eer_interfaces.msg")
-    eer_srv = importlib.import_module("eer_interfaces.srv")
+    rov_msg = importlib.import_module("rov_interfaces.msg")
+    rov_srv = importlib.import_module("rov_interfaces.srv")
 
     port = _free_udp_port()
     monkeypatch.setattr(
@@ -235,8 +235,8 @@ def test_mavlink_udp_roundtrip(monkeypatch: pytest.MonkeyPatch) -> None:
 
         # 3. Verify /ardusub/command set_mode -> MANUAL (19)
         resp = node._on_vehicle_command(
-            eer_srv.VehicleCommand.Request("set_mode", "MANUAL"),
-            eer_srv.VehicleCommand.Response(),
+            rov_srv.VehicleCommand.Request("set_mode", "MANUAL"),
+            rov_srv.VehicleCommand.Response(),
         )
         assert resp.success is True
         mode_cmd = _recv_matching(
@@ -248,8 +248,8 @@ def test_mavlink_udp_roundtrip(monkeypatch: pytest.MonkeyPatch) -> None:
 
         # 4. Verify disarm and force_disarm
         resp = node._on_vehicle_command(
-            eer_srv.VehicleCommand.Request("disarm", ""),
-            eer_srv.VehicleCommand.Response(),
+            rov_srv.VehicleCommand.Request("disarm", ""),
+            rov_srv.VehicleCommand.Response(),
         )
         assert resp.success is True
         disarm_cmd = _recv_matching(
@@ -261,8 +261,8 @@ def test_mavlink_udp_roundtrip(monkeypatch: pytest.MonkeyPatch) -> None:
         assert disarm_cmd.param1 == 0.0
 
         resp = node._on_vehicle_command(
-            eer_srv.VehicleCommand.Request("force_disarm", ""),
-            eer_srv.VehicleCommand.Response(),
+            rov_srv.VehicleCommand.Request("force_disarm", ""),
+            rov_srv.VehicleCommand.Response(),
         )
         assert resp.success is True
         force_cmd = _recv_matching(
@@ -274,7 +274,7 @@ def test_mavlink_udp_roundtrip(monkeypatch: pytest.MonkeyPatch) -> None:
         assert force_cmd.param1 == 0.0
 
         # 5. Verify PilotInput -> MANUAL_CONTROL + DO_SET_SERVO
-        pilot = eer_msg.PilotInput()
+        pilot = rov_msg.PilotInput()
         pilot.surge = 50
         pilot.heave = 50
         pilot.led_1_brightness = 255

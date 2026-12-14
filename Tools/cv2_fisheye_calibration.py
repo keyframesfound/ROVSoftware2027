@@ -18,7 +18,7 @@ from science_officer.shared import opencv_helpers
 from science_officer.shared import common_args
 
 def parse_args():
-    parser = argparse.ArgumentParser(description="Calibrate BlueStar")
+    parser = argparse.ArgumentParser(description="Calibrate fisheye camera")
 
     common_args.video_args(parser)
 
