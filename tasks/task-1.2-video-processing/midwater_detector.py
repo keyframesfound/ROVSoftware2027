@@ -27,13 +27,13 @@ except ImportError:
 # ==========================================
 CONFIG = {
     "process_width": 640,          # Downscale width for fast real-time optical flow
-    "min_contour_area": 65,        # Minimum px^2 (at process_width) to consider
+    "min_contour_area": 150,        # Minimum px^2 (at process_width) to consider
     "max_contour_area": 120000,    # Ignore full-frame lighting flashes
-    "snow_max_area": 220,          # Blobs smaller than this MUST show anomalous motion
-    "flow_anomaly_thresh": 1.8,    # px/frame deviation from median marine-snow drift
+    "snow_max_area": 350,          # Blobs smaller than this MUST show anomalous motion
+    "flow_anomaly_thresh": 2.2,    # px/frame deviation from median marine-snow drift
     "max_match_dist": 65.0,        # Max centroid jump (px) between frames for tracking
     "max_missed_frames": 10,       # Grace period before closing a track
-    "min_track_duration_s": 0.6,   # Ignore sub-second snow glints
+    "min_track_duration_s": 2.0,   # Ignore sub-second snow glints
     "definitive_min_area": 320,    # Area threshold supporting "Definitive" label
     "definitive_min_score": 0.65,  # Composite confidence cutoff for Definitive vs Possible
     "show_live_preview": True,     # Show live window during processing
@@ -49,6 +49,7 @@ class Track:
     bbox: Tuple[int, int, int, int]  # (x, y, w, h) in process_width coords
     missed: int = 0
     hits: int = 1
+    centroids: List[Tuple[float, float]] = field(default_factory=list)
     areas: List[float] = field(default_factory=list)
     flow_anomalies: List[float] = field(default_factory=list)
 
@@ -59,6 +60,7 @@ class Track:
         self.bbox = bbox
         self.missed = 0
         self.hits += 1
+        self.centroids.append(centroid)
         self.areas.append(area)
         self.flow_anomalies.append(flow_anom)
 
@@ -109,7 +111,10 @@ class MidwaterDetector:
         combined = cv2.bitwise_or(fg_mask, cv2.bitwise_and(bright_mask, contrast_mask))
         kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5))
         combined = cv2.morphologyEx(combined, cv2.MORPH_OPEN, kernel)
-        combined = cv2.morphologyEx(combined, cv2.MORPH_CLOSE, kernel)
+        # Larger close bridges small gaps between body parts (bell/tentacles/arms
+        # of the same animal) so they form one contour instead of several tracks.
+        close_kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (15, 15))
+        combined = cv2.morphologyEx(combined, cv2.MORPH_CLOSE, close_kernel)
 
         # 2. Dense Optical Flow to estimate global marine-snow drift vector
         flow_mag_anomaly = None
@@ -151,7 +156,29 @@ class MidwaterDetector:
 
             detections.append(((x, y, w, h), area, flow_anom))
 
-        return detections
+        # Suppress duplicate contours of the same animal (e.g. bell + tentacles
+        # detected as separate overlapping blobs): keep the largest, drop any
+        # detection overlapping it by >25% IoU or covering >40% of the smaller box
+        # (nested duplicate contours inside the main animal box).
+        detections.sort(key=lambda d: d[1], reverse=True)
+        kept = []
+        for bbox, area, flow_anom in detections:
+            x, y, w, h = bbox
+            duplicate = False
+            for kb, _, _ in kept:
+                kx, ky, kw, kh = kb
+                ix = max(0, min(x + w, kx + kw) - max(x, kx))
+                iy = max(0, min(y + h, ky + kh) - max(y, ky))
+                inter = ix * iy
+                union = w * h + kw * kh - inter
+                smaller = min(w * h, kw * kh)
+                if union > 0 and (inter / union > 0.25 or inter / smaller > 0.40):
+                    duplicate = True
+                    break
+            if not duplicate:
+                kept.append((bbox, area, flow_anom))
+
+        return kept
 
     def _update_tracks(self, frame_idx: int, detections: List[Tuple[Tuple[int, int, int, int], float, float]]):
         used_dets = set()
@@ -197,6 +224,7 @@ class MidwaterDetector:
                 start_frame=frame_idx,
                 last_frame=frame_idx,
                 centroid=(x + w / 2.0, y + h / 2.0),
+                centroids=[(x + w / 2.0, y + h / 2.0)],
                 bbox=bbox,
                 areas=[area],
                 flow_anomalies=[flow_anom],
@@ -276,9 +304,23 @@ class MidwaterDetector:
 
         # Finalize remaining tracks
         all_tracks = self.finished_tracks + self.active_tracks
+        def _is_static_overlay(track) -> bool:
+            # Watermarks / burned-in text never move; real animals (or a drifting
+            # camera) always shift the centroid by more than a few px over a track.
+            if len(track.centroids) < 2:
+                return False
+            # Median per-frame centroid movement: burned-in watermarks/text are
+            # pixel-static (median step ~0), while a real animal (or a drifting
+            # camera) shifts the centroid most frames. Measured on test clips:
+            # animal median step ~4 px/frame vs 0.00 for watermark/text tracks.
+            pts = np.asarray(track.centroids, dtype=float)
+            steps = np.hypot(np.diff(pts[:, 0]), np.diff(pts[:, 1]))
+            return float(np.median(steps)) < 0.5
+
         valid_tracks = [
             t for t in all_tracks
             if ((t.last_frame - t.start_frame + 1) / fps) >= self.cfg["min_track_duration_s"]
+            and not _is_static_overlay(t)
         ]
         valid_tracks.sort(key=lambda t: t.start_frame)
 

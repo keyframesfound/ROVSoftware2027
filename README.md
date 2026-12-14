@@ -38,12 +38,18 @@ Details, tunables and full results: tasks/task-1.2-video-processing/README.md
 
 Tested on:
 
-| Clip | Size | Length | Definitive | Possible |
+| Clip | Size | Length | Animals on screen (manual count) | Detected |
 | --- | --- | --- | --- | --- |
-| dive20-helmetjelly | 640x360 | 31 s | 75 | 39 |
-| midwater-exploration | 640x360 | 66 s | 13 | 12 |
-| midwater-1280x720 | 1280x720 | 63 s | 49 | 24 |
-| marine-snow (negative control) | 1280x720 | 10 s | 1 | 1 |
+| dive20-helmetjelly | 640x360 | 31 s | 1 | 1 Definitive |
+| midwater-exploration | 640x360 | 66 s | ~7 | 6 Definitive |
+| midwater-1280x720 | 1280x720 | 63 s | ~8 | 13 Definitive |
+| marine-snow (negative control) | 1280x720 | 10 s | 0 | 0 |
+
+Counts checked by eye against the footage. The helmet-jelly clip is a single
+animal tracked start-to-finish (0-30 s, confidence 1.0), and the snow-only clip
+correctly reports nothing. Remaining errors: a few faint animals are missed
+(halicreatid jelly, one small siphonophore segment), and one extreme close-up
+segment (pelagic holothurian) gets duplicate boxes.
 
 ![Helmet jellyfish boxed as Definitive](tasks/task-1.2-video-processing/images/helmetjelly_detection.jpg)
 ![Jellyfish boxed as Definitive in the exploration clip](tasks/task-1.2-video-processing/images/midwater_detection.jpg)
