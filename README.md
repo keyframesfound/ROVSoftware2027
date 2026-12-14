@@ -1,13 +1,12 @@
 # ROVSoftware2027 — MATE ROV 2027 (Ranger)
 
-Software for our MATE ROV 2027 Ranger tasks. This repo was previously based on
-[EasternEdgeRobotics/Software_2026](https://github.com/EasternEdgeRobotics/Software_2026);
-the Eastern Edge code has been removed and we run **BlueOS + Cockpit** instead.
+Software for our MATE ROV 2027 Ranger tasks. Code lives in tasks/, one folder per task.
+The vehicle itself runs BlueOS + Cockpit (see Task 2.6).
 
 ## ✅ Software Task Checklist
 
 - [x] **1.2 Video image processing** — ✅ done
-- [ ] **2.3 Data processing: hurricane** — Jovan — code vendored in `tasks/task-2.3-hurricane/`, bench-test pending
+- [ ] **2.3 Data processing: hurricane** — Jovan — code in tasks/task-2.3-hurricane/, bench-test pending
 - [ ] **2.4 Autonomous docking** — Alvin — not started
 - [x] **2.6 Auto return to surface** — ✅ done (BlueOS + Cockpit setup)
 
@@ -15,167 +14,123 @@ the Eastern Edge code has been removed and we run **BlueOS + Cockpit** instead.
 
 ## Task 1.2 — Video Image Processing (✅ done)
 
-**Status:** capture + fisheye-correction pipeline done; species identification not implemented.
-**Owner:** science officer team.
+**Status:** done and tested on 4 clips (below).
+**Code:** tasks/task-1.2-video-processing/midwater_detector.py
 
-**What it is.** MATE 1.2 asks for a program that autonomously identifies species along a
-mid-water transect (5 pts), and identifies species up to 20 (up to 20 pts). What exists here
-is the front half of that pipeline: a frame source that pulls frames from an RTSP stream or a
-USB camera, with either an FFmpeg subprocess backend or an OpenCV `VideoCapture` backend, and
-fisheye/pinhole correction helpers that turn those frames into undistorted images. The
-classifier that names species is not written yet.
+Autonomous mid-water species detector, 100% offline. For each video frame it:
 
-**Code location.**
-- `science_officer/shared/frame_capture.py` — `create_frame_source()`, `FrameSourceConfig`, FFmpeg and OpenCV backends.
-- `science_officer/shared/fisheye_list.py` — per-source correction lookup (`get_correction()`).
-- `science_officer/shared/opencv_helpers.py` — `prepare_fisheye()`, `prepare_pinhole()`, on-screen helpers.
-- `science_officer/shared/common_args.py` — shared `--source-type/--source/--resolution/--capture-backend/--fisheye-*` flags.
-- `Tools/cv2_fisheye_calibration.py` — checkerboard calibration tool that prints `FISHEYE_K`/`FISHEYE_D` or `PINHOLE_K`/`PINHOLE_D` matrices for the helpers above.
+1. Finds candidate moving objects (MOG2 background subtraction + local contrast for slow animals).
+2. Rejects marine snow: dense optical flow (Farneback) estimates the median snow drift;
+   small blobs that move with the snow are discarded, animals moving against it are kept.
+3. Tracks each candidate over time and scores it **Definitive** (green) or **Possible**
+   (yellow) from area, motion anomaly and how long it persists.
 
-**How to run.** Calibrate a USB camera from the repo root (accepts `--checker-board-width`,
-`--checker-board-height`, `--checker-size`, `--samples`, `--show-undistorted`,
-`--calibration-set-dir`, `--load-calibration-set`, `--no-save-calibration-set`):
+Outputs an annotated video plus a spreadsheet (CSV + XLSX) logging every organism:
+number, time window, classification, confidence, peak area.
 
-```bash
-cd /Users/ryanyeung/ROVSoftware2027
-python3 Tools/cv2_fisheye_calibration.py --source-type usb --source usb0
-```
+Run it:
 
-Over the tether instead (`--source-type video` is the default; the FFmpeg backend needs an
-explicit resolution):
+    pip install -r tasks/task-1.2-video-processing/requirements.txt
+    python3 tasks/task-1.2-video-processing/midwater_detector.py --video transect.mp4 --headless
 
-```bash
-python3 Tools/cv2_fisheye_calibration.py \
-  --source-type video \
-  --source rtsp://192.168.137.200:8554/cam \
-  --capture-backend ffmpeg \
-  --resolution 1280x720
-```
+Without --video / --headless it opens a file picker and a live preview (press Q to stop).
+Details, tunables and full results: tasks/task-1.2-video-processing/README.md
 
-See [`science_officer/README.md`](science_officer/README.md) for the shared-library notes.
+Tested on:
+
+| Clip | Size | Length | Definitive | Possible |
+| --- | --- | --- | --- | --- |
+| dive20-helmetjelly | 640x360 | 31 s | 75 | 39 |
+| midwater-exploration | 640x360 | 66 s | 13 | 12 |
+| midwater-1280x720 | 1280x720 | 63 s | 49 | 24 |
+| marine-snow (negative control) | 1280x720 | 10 s | 1 | 1 |
+
+![Helmet jellyfish boxed as Definitive](tasks/task-1.2-video-processing/images/helmetjelly_detection.jpg)
+![Jellyfish boxed as Definitive in the exploration clip](tasks/task-1.2-video-processing/images/midwater_detection.jpg)
 
 ---
 
 ## Task 2.3 — Data Processing: Hurricane (Jovan)
 
-> **Built by Jovan** — [JovanCodes0103/rov-hurricane-tracker](https://github.com/JovanCodes0103/rov-hurricane-tracker).
-> Copied into this repo 2026-12-14, all credit to him.
+**Status:** code vendored into this repo, bench-test pending.
+**Credit: built by Jovan — https://github.com/JovanCodes0103/rov-hurricane-tracker**
+**Code:** tasks/task-2.3-hurricane/
 
-**Status:** code vendored, bench-test pending.
-**Owner:** Jovan.
+Offline single-file hurricane tracker for Task 2.3 "Video Review: AI Predictions
+From Satellite Imagery" (20 pts). Everything runs in one browser page from one
+Python file, no internet, no installs:
 
-**What it is.** An offline, single-file hurricane tracker for MATE 2.3 "Video Review: AI
-Predictions From Satellite Imagery". It reads the hurricane eye's latitude/longitude off a
-printed map grid by calibrating on the graticule lines and clicking the eye, plots a track from
-an 8-point CSV (time, speed, Saffir-Simpson category), and predicts the next four positions with
-an MLP trained on NOAA IBTrACS best-track data — trained weights are embedded in the file, so
-it runs with nothing but `python3`, no internet and no installs.
+- **Eye:** calibrate on the map grid lines, click the hurricane eye, read out
+  lat/lon in degrees-minutes-seconds (5 arcminute tolerance).
+- **Track:** import or type the 8 track points, plot them on the graphic.
+- **Forecast:** embedded neural model (trained on NOAA IBTrACS best-track data)
+  predicts the next 4 positions (F1-F4) fully offline.
 
-**Code location.** `tasks/task-2.3-hurricane/` — `hurricane_tracker.py` is the deliverable;
-`train.py`, `evaluate.py`, `nasa_data.py`, `make_sample_map.py` are dev tools;
-`sample_track.csv` is a sample track import.
+Run it:
 
-**How to run.**
+    cd tasks/task-2.3-hurricane
+    python3 hurricane_tracker.py
 
-```bash
-cd tasks/task-2.3-hurricane
-python3 hurricane_tracker.py
-```
+Self-test: open http://127.0.0.1:<port>/?selftest — expect SELFTEST OK 27.
+Full workflow, evaluation numbers and competition-day plan are in
+tasks/task-2.3-hurricane/README.md (Jovan's own doc).
 
-The app serves itself on `http://127.0.0.1:<port>/` (optional port argument:
-`python3 hurricane_tracker.py 8000`). Self-test: append `?selftest` to the URL and expect
-`SELFTEST OK 27`.
-
-![Practice hurricane map — eye at 18°28'N 153°11'W](tasks/task-2.3-hurricane/sample_map_18-28N_153-11W.png)
-
+![Practice hurricane map, eye at 18°28'N 153°11'W](tasks/task-2.3-hurricane/sample_map_18-28N_153-11W.png)
 ![Example plotted hurricane track chart](tasks/task-2.3-hurricane/figure311.png)
-
-Full competition-day workflow, the blind-forecast evaluation numbers (F1–F4 errors,
-persistence comparison) and known weak spots live in
-[`tasks/task-2.3-hurricane/README.md`](tasks/task-2.3-hurricane/README.md) — that file is
-authoritative.
 
 ---
 
 ## Task 2.4 — Autonomous Docking (Alvin)
 
-**Status:** not started.
-**Owner:** Alvin.
+**Status:** not started — no code yet.
+**Code:** tasks/task-2.4-docking/ (placeholder README)
 
-**What it is.** MATE 2.4 "Catch the Pass: Cargo Payload Docking" — the ROV starts at the
-surface, and after the pilot presses start it must maneuver a cargo payload (a 5-gallon bucket
-carrying a 2-inch PVC pipe with an AprilTag on the end) into the docking bay port (4-inch PVC,
-with an upward-facing camera inside) completely hands-free. The AprilTag and the upward camera
-are the sensing path; the run is scored on the docking being autonomous rather than flown.
-
-```mermaid
-flowchart LR
-  A[ROV at surface] --> B[Pilot presses start]
-  B --> C[Upward camera in docking port]
-  C --> D[AprilTag on 2-inch PVC end]
-  D --> E[Approach + align]
-  E --> F[Payload inserted into 4-inch port]
-```
-
-**Code location.** None yet — it will land in `tasks/task-2.4-docking/`.
+"Catch the Pass: Cargo Payload Docking": carry the surface cargo payload (bucket
+with a 2-inch PVC pipe, AprilTag on its end) by its U-bolt and insert the pipe
+into the docking port, hands-free once started (20 pts autonomous / 10 pts manual).
+Details and plan: tasks/task-2.4-docking/README.md
 
 ---
 
 ## Task 2.6 — Auto Return to Surface (✅ done)
 
-**Status:** ✅ done (BlueOS + Cockpit setup).
-**Owner:** software team.
+**Status:** done — set up on the vehicle with BlueOS + Cockpit.
 
-**What it is.** MATE 2.6 "Technical Difficulties" is a loss-of-comms task. Pre-competition, the
-team presents a loss-of-comms protocol to the judges (5 pts). In the water, after comms are
-disengaged the ROV must surface: fully autonomously (20 pts), by the pilot initiating an onboard
-program (10 pts), or by buoyancy (5 pts) — and must signal the mission station (5 pts).
+"Technical Difficulties" (loss of communications):
 
-Our setup is a Raspberry Pi running **BlueOS** with a Pixhawk on ArduSub, operated topside from
-**BlueOS Cockpit in a browser** rather than QGroundControl. The ROS-side support is
-`ardusub_bridge`, which streams `MANUAL_CONTROL` at 20 Hz to the Pixhawk and holds a
-pilot-loss failsafe: if `/pilot_input` stops arriving for `pilot_timeout_ms` (default 1000 ms)
-it sends neutral `MANUAL_CONTROL` with heave `z = 500` instead of the last command.
+- Describe the loss-of-communication protocol before the competition (5 pts).
+- After comms are disengaged the ROV must surface on its own:
+  fully autonomous 20 pts / initiate program 10 pts / buoyancy 5 pts.
+- Signal the mission station once back (5 pts).
 
-```mermaid
-flowchart TD
-  A[Cockpit in browser — topside] -->|ROS 2 over tether| B[BlueOS on Raspberry Pi]
-  B -->|MAVLink UDP 14550 or USB /dev/ttyACM0| C[Pixhawk — ArduSub]
-  C -->|MAIN OUT 1-8| D[Thrusters]
-```
+Our setup (one set built and configured):
 
-**Code location.** `ros_workspace/src/ardusub_bridge/` (`mavlink_bridge_node.py`,
-`ardusub_protocol.py`), interfaces in `ros_workspace/src/rov_interfaces/`
-(`PilotInput`, `VehicleTelemetry`, `VehicleCommand`).
+- **Vehicle:** Raspberry Pi running **BlueOS** + Pixhawk on ArduSub/MAVLink.
+- **Topside:** **BlueOS Cockpit** in the browser instead of QGroundControl —
+  arm/disarm, flight modes (MANUAL / STABILIZE / DEPTH HOLD), telemetry and
+  camera feed all from Cockpit.
+- **Failsafe:** ArduSub loss-of-comms behaviour configured on the Pixhawk so the
+  vehicle surfaces autonomously when the link drops.
 
-**How to run the bridge tests** (no ROS 2 install needed, uses `uv`):
-
-```bash
-cd ros_workspace/src/ardusub_bridge
-PYTHONPATH=. uv run --with pytest --with pymavlink pytest -v test/
-```
-
-Setup guide: [`docs/ARDUSUB_OPTION_B.md`](docs/ARDUSUB_OPTION_B.md).
+This is a vehicle configuration, not repo code — the setup above is the deliverable.
 
 ---
 
 ## Repository structure
 
-| Path | What's in it |
-| :--- | :--- |
-| [`ros_workspace/`](ros_workspace/) | ROS 2 Jazzy workspace — `ardusub_bridge` (MAVLink bridge) and `rov_interfaces` (`PilotInput`, `VehicleTelemetry`, `VehicleCommand`). |
-| [`science_officer/`](science_officer/) | Task 1.2 Python video pipeline: `shared/` capture + fisheye-correction libs, `README.md` for usage. |
-| [`Tools/`](Tools/) | Standalone utilities — `cv2_fisheye_calibration.py` (checkerboard calibration). |
-| [`tasks/`](tasks/) | Per-task competition code — `task-2.3-hurricane/` (Jovan's tracker). |
-| [`docs/`](docs/) | [BlueOS + Cockpit setup guide](docs/ARDUSUB_OPTION_B.md) for Task 2.6. |
+    tasks/
+      task-1.2-video-processing/   Mid-water species detector (Task 1.2)
+      task-2.3-hurricane/          Hurricane tracker by Jovan (Task 2.3)
+      task-2.4-docking/            Autonomous docking, Alvin (Task 2.4)
+    README.md                      This file
 
 ---
 
 ## Credits
 
-- **Jovan** — [JovanCodes0103/rov-hurricane-tracker](https://github.com/JovanCodes0103/rov-hurricane-tracker),
-  author of Task 2.3. Code vendored here with full credit to him.
-- **[EasternEdgeRobotics/Software_2026](https://github.com/EasternEdgeRobotics/Software_2026)** (MIT) —
-  this repo was originally imported from it. Their BlueStar runtime code has been removed by our
-  decision; the LICENSE is retained for the trimmed generic interface and video-pipeline code
-  that originated there.
+- **Task 2.3 hurricane tracker: Jovan** — https://github.com/JovanCodes0103/rov-hurricane-tracker
+  All credit for that code and its README goes to him; it was copied into this
+  repo on 2026-12-14.
+- Task 1.2 detector: ours (from snippet.py). This repo was originally based on
+  EasternEdgeRobotics/Software_2026 (MIT); all of their code has been removed —
+  current code is ours plus Jovan's Task 2.3.
