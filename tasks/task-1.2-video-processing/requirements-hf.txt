@@ -1,0 +1,6 @@
+# HF species detector (midwater_hf_detector.py) — YOLO/ByteTrack via Ultralytics
+-r requirements.txt
+ultralytics
+torch
+tqdm
+huggingface-hub

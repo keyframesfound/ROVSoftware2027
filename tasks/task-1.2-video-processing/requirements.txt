@@ -1,3 +1,4 @@
+# Motion detector (midwater_detector.py) — lightweight, no downloads
 opencv-python
 numpy
 pandas

@@ -15,44 +15,36 @@ The vehicle itself runs BlueOS + Cockpit (see Task 2.6).
 ## Task 1.2 — Video Image Processing (✅ done)
 
 **Status:** done and tested on 4 clips (below).
-**Code:** tasks/task-1.2-video-processing/midwater_detector.py
+**Code:** tasks/task-1.2-video-processing/
 
-Autonomous mid-water species detector, 100% offline. For each video frame it:
+Autonomous mid-water species detector (100% offline after a one-time model
+download). Two detectors:
 
-1. Finds candidate moving objects (MOG2 background subtraction + local contrast for slow animals).
-2. Rejects marine snow: dense optical flow (Farneback) estimates the median snow drift;
-   small blobs that move with the snow are discarded, animals moving against it are kept.
-3. Tracks each candidate over time and scores it **Definitive** (green) or **Possible**
-   (yellow) from area, motion anomaly and how long it persists.
+- **HF species detector (primary)** — `midwater_hf_detector.py`: MBARI Megalodon
+  YOLO11x + ByteTrack. Logs each organism with its time window and peak
+  confidence (Definitive >= 0.45). Weights auto-download from Hugging Face
+  on first run (~109 MB), then fully offline.
+- **Motion detector (fallback)** — `midwater_detector.py`: MOG2 + optical-flow
+  marine-snow rejection. No downloads, but counts fragment on long clips.
 
-Outputs an annotated video plus a spreadsheet (CSV + XLSX) logging every organism:
-number, time window, classification, confidence, peak area.
+Run the HF detector:
 
-Run it:
+    pip install -r tasks/task-1.2-video-processing/requirements-hf.txt
+    python3 tasks/task-1.2-video-processing/midwater_hf_detector.py --video transect.mp4
 
-    pip install -r tasks/task-1.2-video-processing/requirements.txt
-    python3 tasks/task-1.2-video-processing/midwater_detector.py --video transect.mp4 --headless
-
-Without --video / --headless it opens a file picker and a live preview (press Q to stop).
 Details, tunables and full results: tasks/task-1.2-video-processing/README.md
 
-Tested on:
+Tested on (manual count = animals actually on screen, checked by eye):
 
-| Clip | Size | Length | Animals on screen (manual count) | Detected |
+| Clip | Size | Length | Animals on screen | HF detected |
 | --- | --- | --- | --- | --- |
-| dive20-helmetjelly | 640x360 | 31 s | 1 | 1 Definitive |
-| midwater-exploration | 640x360 | 66 s | ~7 | 6 Definitive |
-| midwater-1280x720 | 1280x720 | 63 s | ~8 | 13 Definitive |
+| dive20-helmetjelly | 640x360 | 31 s | 1 | 1 Definitive (0-28 s, conf 0.96) |
+| midwater-exploration | 640x360 | 66 s | ~7 | 8 Definitive |
+| midwater-1280x720 | 1280x720 | 63 s | ~8 | 11 Definitive |
 | marine-snow (negative control) | 1280x720 | 10 s | 0 | 0 |
 
-Counts checked by eye against the footage. The helmet-jelly clip is a single
-animal tracked start-to-finish (0-30 s, confidence 1.0), and the snow-only clip
-correctly reports nothing. Remaining errors: a few faint animals are missed
-(halicreatid jelly, one small siphonophore segment), and one extreme close-up
-segment (pelagic holothurian) gets duplicate boxes.
-
-![Helmet jellyfish boxed as Definitive](tasks/task-1.2-video-processing/images/helmetjelly_detection.jpg)
-![Jellyfish boxed as Definitive in the exploration clip](tasks/task-1.2-video-processing/images/midwater_detection.jpg)
+![Helmet jellyfish, HF detector: item (0.93) Definitive](tasks/task-1.2-video-processing/images/helmetjelly_detection.jpg)
+![Jellyfish, HF detector: item (0.95) Definitive](tasks/task-1.2-video-processing/images/midwater_detection.jpg)
 
 ---
 
